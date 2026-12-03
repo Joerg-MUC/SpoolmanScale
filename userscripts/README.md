@@ -1,13 +1,22 @@
-# Spoolman button: print the label on the SpoolmanScale
+# Spool button: print the label on the SpoolmanScale
 
-Spoolman's own "Print labels" renders in the browser and cannot send anything to
-a Bluetooth printer. This userscript adds a button next to it that asks the
-SpoolmanScale (bridge firmware, see `FORK.md`) to print the selected spool's
-label on its Bluetooth label printer.
+The label printing of Spoolman, FilaMan and BamBuddy renders in the browser and
+cannot send anything to a Bluetooth printer. This userscript adds a button next
+to their own print button that asks the SpoolmanScale (bridge firmware, see
+`FORK.md`) to print the spool's label on its Bluetooth label printer.
 
 The script is `spoolman-print-label.user.js`. It talks to the scale directly,
-there is no server in between. It is written for Spoolman 0.27 (the SvelteKit
-interface) and a German or English UI.
+there is no server in between. It picks the backend by the port of the page:
+
+| Port | Backend | Tested against | Where the button appears |
+|------|---------|----------------|--------------------------|
+| 7912 | Spoolman | 0.27.1 (SvelteKit interface), German or English UI | behind "Beschriftung drucken" / "Print labels" on the selected spool |
+| 8002 | FilaMan | v2.9.0, structure checked against the served pages (not clicked through) | behind "Print Label" on the spool page `/spools/<id>` |
+| 8000 | BamBuddy | 1.3.1, structure checked against the source (not clicked through) | behind the printer icon of every spool in the inventory, table and card view |
+
+The scale looks the spool up by ID in the backend it is set to. The button must
+therefore be used on the page of the backend the scale currently points to,
+otherwise the ID belongs to another inventory.
 
 ## What you need
 
@@ -32,8 +41,11 @@ interface) and a German or English UI.
    (on macOS: `pbcopy < userscripts/spoolman-print-label.user.js`, then paste).
 3. Save with `Cmd+S` (`Ctrl+S`). The script now shows in the Tampermonkey list
    as enabled.
-4. Reload Spoolman and pick a spool. The button "Auf Waage drucken (#ID)"
-   appears right behind "Beschriftung drucken".
+4. Reload the backend page and pick a spool. In Spoolman and FilaMan the button
+   "Auf Waage drucken (#ID)" appears right behind the print button, in BamBuddy a
+   small "Waage" button appears behind each printer icon.
+   If an older version of the script is installed, paste the new content over
+   it: the name stays the same, so Tampermonkey treats it as an update.
 5. The first click asks for the PIN of the scale and stores it in Tampermonkey
    (not in the script). Tampermonkey also asks once whether the script may
    contact the scale: allow it, preferably "Always".
@@ -42,8 +54,11 @@ interface) and a German or English UI.
 
 At the top of the file:
 
-- `// @match http://10.0.0.8:7912/*` is the address you open Spoolman under.
-  Another host name or port needs its own `@match` line.
+- The `// @match` lines are the addresses you open the backends under (a
+  Spoolman on `10.0.0.8:7912` and the three backends of a test server by name
+  and by IP). Another host name needs its own `@match` line per port. The port
+  decides which backend the script expects: 7912 Spoolman, 8002 FilaMan,
+  8000 BamBuddy (`BACKEND_BY_PORT` in the script).
 - `// @connect 10.0.20.250` and `const SCALE = 'http://10.0.20.250'` are the
   address of the scale.
 
@@ -98,11 +113,18 @@ continuously.
 
 ## Limits
 
-- One button per selected spool, one label at a time (the button waits a few
-  seconds after each print).
-- Spoolman only: the scale fetches the spool with the lookup of "Spool by ID".
-- The button finds its place by the text "Beschriftung drucken" (or "Print
-  labels"). If Spoolman changes that text, the button floats at the bottom right
-  of the page instead.
+- One label at a time (all buttons wait a few seconds after each print).
+- Spoolman and FilaMan: one button for the selected spool. If the print button
+  is not found (changed text or markup), the button floats at the bottom right
+  of the page instead. Spoolman's button is found by the text "Beschriftung
+  drucken" (or "Print labels"), FilaMan's by the element id `btn-print-label`.
+- BamBuddy: the button sits behind the printer icon whose tooltip reads "Print
+  label for this spool" (or the German "Etikett für diese Spule drucken"). The ID
+  comes from the "#" badge on a card or from the "#" column of the table, so keep
+  that column visible in the column settings. Other languages need their tooltip
+  in the `titles` list of the script. Results appear as a short message at the
+  bottom right, because the button itself is small.
+- The scale fetches the spool from whichever backend it is set to, with the
+  lookup of "Spool by ID". Tested end to end with Spoolman only.
 - Spoolman and the scale must be reachable from the browser. The script does not
   work from a phone browser without a userscript manager.

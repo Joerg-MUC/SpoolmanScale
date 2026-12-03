@@ -1,37 +1,23 @@
-# Fork notes: NIIMBOT B1 Pro and the label bridge
+# Fork notes: the label bridge
 
-This is a private fork of [SpoolmanScale](https://github.com/Niko11111/SpoolmanScale)
-v0.8.3. It adds two things that are not in the upstream release. Everything else
-is unchanged and keeps the upstream license (GPL-3.0-or-later).
+This is a fork of [SpoolmanScale](https://github.com/Niko11111/SpoolmanScale),
+based on the pre-release `v0.9.0-beta.1`. It adds one thing that is not in the
+upstream release: the print-by-id bridge. Everything else is unchanged and keeps
+the upstream license (GPL-3.0-or-later).
 
-The fork is not meant to go upstream as it is: the bridge works with Spoolman
-only, while the scale supports several backends. The B1 Pro support was
-reported upstream as
-[issue #98](https://github.com/Niko11111/SpoolmanScale/issues/98).
+The NIIMBOT B1 Pro support, which this fork carried before, went upstream as
+[issue #98](https://github.com/Niko11111/SpoolmanScale/issues/98) and
+[pull request #99](https://github.com/Niko11111/SpoolmanScale/pull/99). The pull
+request was merged on 2026-11-27 and ships in `v0.9.0-beta.1`, so this branch no
+longer contains its own B1 Pro code.
 
 ## Branches
 
 | Branch | Base | Content |
 |--------|------|---------|
-| `feature/niimbot-b1-pro` | upstream `main` (v0.8.3) | NIIMBOT B1 Pro as a label printer |
-| `bridge/print-by-id` | `feature/niimbot-b1-pro` | the print-by-id bridge, the Spoolman userscript, plus this file (`FORK.md`) |
-
-## NIIMBOT B1 Pro (model id 0x1001 = 4097)
-
-The upstream driver did not know this id and stopped with "The scale does not
-know this NIIMBOT model yet". The B1 Pro speaks protocol 4, a print sequence
-that none of the other NIIMBOT models here use (niimbluelib calls it the
-`D110M_V4` task):
-
-- label type before density, a nine byte print start, no page start
-- a thirteen byte page size, sent after a status request nobody waits for
-- a heartbeat after the print end, for the printer to drop
-- 300 dpi, a 567 dot head (568 dot row, as on the M2), direct thermal: no
-  ribbon, so the label does not survive a dryer
-
-The model has its own class, so the M2 (ribbon) and the B1 Pro (direct thermal)
-do not accept each other's printer. Tested on a real B1 Pro. The B1, B21 and M2
-sequences are unchanged. The model is marked experimental in the printer list.
+| `bridge/print-by-id-v0.9` | upstream `v0.9.0-beta.1` | the print-by-id bridge, the userscript for Spoolman, FilaMan and BamBuddy, this file |
+| `bridge/print-by-id` | `feature/niimbot-b1-pro` (v0.8.3) | the same bridge on the old base, with the B1 Pro patch of the fork. For firmware based on v0.8.3 |
+| `feature/niimbot-b1-pro` | upstream `main` (v0.8.3) | NIIMBOT B1 Pro as a label printer, as sent upstream first |
 
 ## Bridge: print a spool's label over HTTP
 
@@ -56,8 +42,16 @@ GET  /api/label                           field "lastPrint": the last result,
   the backend like "Spool by ID" does, prints, and keeps the verdict for
   `lastPrint`. The spool shows on the display until the idle timeout of two
   minutes, or until it is cleared.
-- **Backend:** Spoolman only, because the lookup is the one of "Spool by ID".
-- **Deep sleep:** in deep sleep the scale is off the network and does not answer. Touch the display to wake it, or set "Tiefschlaf nach (Min.)" to never in the display settings for a bridge that should always be there.
+- **Backend:** whichever backend the scale is set to. The lookup is the one behind
+  "Spool by ID", which asks Spoolman, FilaMan or BamBuddy as set. Tested with
+  Spoolman only.
+- **Deep sleep:** in deep sleep the scale is off the network and does not answer.
+  Touch the display to wake it, or set "Tiefschlaf nach (Min.)" to never in the
+  display settings for a bridge that should always be there.
+- **Reverse proxy:** the scale checks the `Host` header and, on POST, the
+  `Origin` header, and refuses names that are not its own. Behind a reverse proxy
+  the proxy has to send the scale's IP as `Host` and rewrite its own `Origin` to
+  the scale's address.
 
 Example:
 
@@ -66,23 +60,27 @@ curl -u scale:<password> -X POST "http://<scale>/api/label/print?spool=42"
 curl -u scale:<password> http://<scale>/api/label
 ```
 
-## Spoolman button (userscript)
+## Userscript
 
 `userscripts/spoolman-print-label.user.js` adds a button "Auf Waage drucken" next
-to Spoolman's "Beschriftung drucken". It calls the bridge directly from the
-browser. Installation with Tampermonkey, configuration and the workflow are in
-`userscripts/README.md`.
+to the print button of Spoolman, FilaMan and BamBuddy. It calls the bridge
+directly from the browser. Installation with Tampermonkey, configuration and the
+workflow are in `userscripts/README.md`.
 
 ## Build and install
 
-PlatformIO, environment `wt32-sc01-plus`:
+PlatformIO Core 6.2.0 or newer, environment `wt32-sc01-plus`:
 
 ```
 pio run
 ```
 
-`scripts/check.sh` passes. The OTA image is
-`releases/v0.8.3/ota_browser/SpoolmanScale_v0.8.3.bin`: upload it on the scale's
-web interface under Firmware. The version number stays v0.8.3, so the image is
-told apart by the extra printer model. "Check for updates" installs the upstream
-release again and removes both changes.
+The image is `.pio/build/wt32-sc01-plus/firmware.bin`. Upload it on the scale's
+web interface under Firmware (`/ota`). The version number stays
+`v0.9.0-beta.1`, so the image is told apart by its checksum and by the bridge
+answering `POST /api/label/print?spool=N`. "Check for updates" installs the
+upstream release again and removes the bridge.
+
+After a firmware switch the stored printer model may be unknown to the new image
+and the scale falls back to its default printer. Choose the printer again in the
+printer settings.
